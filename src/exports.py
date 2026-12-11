@@ -154,8 +154,8 @@ def pdf_summary(
             Spacer(1, 5 * mm),
             Paragraph(
                 "Policy note: confirmed tuition payments only. Rules and cutoffs follow the "
-                "configured UCU tuition schedule. This report does not connect to Alpha or Moodle "
-                "and does not disable accounts.",
+                "configured UCU tuition schedule. Account changes are simulated in local SQLite "
+                "only; this report does not connect to Alpha or Moodle.",
                 body,
             ),
         ]

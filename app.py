@@ -85,14 +85,22 @@ def load_source_snapshot(database_path: str) -> tuple[pd.DataFrame, pd.DataFrame
     return payments, quality, events
 
 
-@st.cache_data(ttl="30s", max_entries=32)
-def load_reconciliation(database_path: str, as_of: date) -> pd.DataFrame:
-    """Reconcile a date snapshot without making account changes."""
+def load_reconciliation(
+    database_path: str,
+    as_of: date,
+    *,
+    apply_deactivations: bool = False,
+) -> pd.DataFrame:
+    """Reconcile a date snapshot, optionally applying current-date simulated deactivations."""
     service = FeeReconciliationService(
         SQLiteRepository(database_path),
         ucu_2026_rules(),
     )
-    return service.reconcile(as_of, auto_activate=False)
+    return service.reconcile(
+        as_of,
+        auto_activate=False,
+        auto_deactivate=apply_deactivations,
+    )
 
 
 @st.cache_data(ttl="1m", max_entries=32)
@@ -274,9 +282,17 @@ def _simulate_activation(
     latest_cases = FeeReconciliationService(repository, RULES).reconcile(
         as_of,
         auto_activate=False,
+        auto_deactivate=as_of == date.today(),
     )
     candidates = _activation_candidates(student_ids, latest_cases)
     if not candidates:
+        if latest_cases.get("deactivated_now", pd.Series(dtype=bool)).any():
+            st.cache_data.clear()
+            st.toast(
+                "Ineligible active account(s) were simulated as disabled.",
+                icon=":material/block:",
+            )
+            st.rerun()
         st.warning("No selected case has verified eligibility and a mapped disabled account.")
         return
     activated = sum(
@@ -1335,6 +1351,8 @@ def _show_audit_log(events: Sequence[Mapping[str, Any]]) -> None:
             color = (
                 "green"
                 if event_type == "account_activated"
+                else "red"
+                if event_type == "account_deactivated"
                 else "blue"
                 if event_type == "data_imported"
                 else "gray"
@@ -1357,7 +1375,13 @@ def _show_audit_log(events: Sequence[Mapping[str, Any]]) -> None:
             for event in full_history.to_dict(orient="records"):
                 st.badge(
                     str(event["event_type"]).replace("_", " "),
-                    color="green" if event["event_type"] == "account_activated" else "gray",
+                    color=(
+                        "green"
+                        if event["event_type"] == "account_activated"
+                        else "red"
+                        if event["event_type"] == "account_deactivated"
+                        else "gray"
+                    ),
                 )
                 st.caption(str(event["happened_at"]))
                 st.code(str(event["details"]), language="json")
@@ -1383,8 +1407,10 @@ def _show_about() -> None:
         and incomplete assessments require manual review.
 
         **Integration boundary.** The app uses local SQLite data only. It does not access
-        Alpha or Moodle, and it never disables accounts. Any production connection or account
-        change requires university authorization and approved interfaces.
+        Alpha or Moodle. Today's reconciliation simulates disabling accounts when a confirmed
+        tuition rule is unmet and records the action in the audit log; historical/future what-if
+        dates and manual-review cases do not change account state. Any production connection or
+        account change requires university authorization and approved interfaces.
         """
     )
     st.subheader("Configured tuition-only milestones", anchor=False)
@@ -1490,9 +1516,20 @@ with st.sidebar:
         type="search",
         key="filter_student_search",
     )
-    st.caption("Access changes are simulated only; accounts are never automatically disabled.")
+    st.caption(
+        "Access changes are simulated in local SQLite only. On today's evaluation date, "
+        "accounts that fail a confirmed tuition rule are automatically disabled; "
+        "historical/future what-if dates do not change account state."
+    )
 
-cases = load_reconciliation(str(DATABASE_PATH), as_of)
+cases = load_reconciliation(
+    str(DATABASE_PATH),
+    as_of,
+    apply_deactivations=as_of == date.today(),
+)
+if not cases.empty and cases["deactivated_now"].any():
+    load_source_snapshot.clear()
+    payments, data_quality, audit_events = load_source_snapshot(str(DATABASE_PATH))
 previous_cases = load_reconciliation(str(DATABASE_PATH), _previous_cutoff(as_of))
 filtered_cases = filter_reconciliation_cases(
     cases,

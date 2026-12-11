@@ -29,7 +29,9 @@ NEAR_MILESTONE_WINDOW_PERCENTAGE_POINTS = 5
 
 STATUS_COLORS = {
     "Access active": "#16805D",
+    "Access active - tuition below rule": "#B42318",
     "Activated automatically": "#16805D",
+    "Disabled automatically": "#B42318",
     "Eligible - awaiting activation": "#B7791F",
     "Missing Moodle account": "#737B88",
     "Manual review": "#B42318",
@@ -38,7 +40,9 @@ STATUS_COLORS = {
 
 STATUS_BADGE_COLORS = {
     "Access active": "green",
+    "Access active - tuition below rule": "red",
     "Activated automatically": "green",
+    "Disabled automatically": "red",
     "Eligible - awaiting activation": "orange",
     "Missing Moodle account": "gray",
     "Manual review": "red",

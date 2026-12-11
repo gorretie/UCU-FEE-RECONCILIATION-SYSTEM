@@ -20,7 +20,13 @@ class FeeReconciliationService:
         self.repository = repository
         self.rules = rules
 
-    def reconcile(self, as_of: date, *, auto_activate: bool = True) -> pd.DataFrame:
+    def reconcile(
+        self,
+        as_of: date,
+        *,
+        auto_activate: bool = True,
+        auto_deactivate: bool = True,
+    ) -> pd.DataFrame:
         students = self.repository.list_students()
         if not students:
             return pd.DataFrame(columns=self._result_columns())
@@ -72,11 +78,25 @@ class FeeReconciliationService:
             access_exists = row["account_match"] == "both"
             access_enabled = bool(row["access_enabled"]) if access_exists else None
             activated = False
+            deactivated = False
 
             if decision.eligible is True and access_exists and not access_enabled and auto_activate:
                 activated = self.repository.activate_account(student.student_id, decision.rule_name)
                 if activated:
                     access_enabled = True
+            elif (
+                decision.eligible is False
+                and access_exists
+                and access_enabled
+                and auto_deactivate
+            ):
+                deactivated = self.repository.deactivate_account(
+                    student.student_id,
+                    decision.rule_name,
+                    decision.explanation,
+                )
+                if deactivated:
+                    access_enabled = False
 
             if not access_exists:
                 status = "Missing Moodle account"
@@ -87,9 +107,24 @@ class FeeReconciliationService:
             elif activated:
                 status = "Activated automatically"
                 action = f"Simulated activation under the {decision.rule_name} tuition rule."
+            elif deactivated:
+                status = "Disabled automatically"
+                action = (
+                    f"Simulated deactivation under the {decision.rule_name} tuition rule: "
+                    f"{decision.explanation}"
+                )
             elif access_enabled:
-                status = "Access active"
-                action = "No action required."
+                status = (
+                    "Access active - tuition below rule"
+                    if decision.eligible is False
+                    else "Access active"
+                )
+                action = (
+                    "Tuition requirement is not met; account changes are disabled for this "
+                    "reconciliation."
+                    if decision.eligible is False
+                    else "No action required."
+                )
             elif decision.eligible:
                 status = "Eligible - awaiting activation"
                 action = "Run automatic reconciliation to simulate activation."
@@ -110,6 +145,7 @@ class FeeReconciliationService:
                     "access_exists": access_exists,
                     "access_enabled": access_enabled,
                     "activated_now": activated,
+                    "deactivated_now": deactivated,
                     "case_status": status,
                     "recommended_action": action,
                 }
@@ -205,6 +241,7 @@ class FeeReconciliationService:
             "access_exists",
             "access_enabled",
             "activated_now",
+            "deactivated_now",
             "case_status",
             "recommended_action",
         ]

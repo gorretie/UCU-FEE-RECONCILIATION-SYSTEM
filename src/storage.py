@@ -167,6 +167,39 @@ class SQLiteRepository:
             )
             return True
 
+    def deactivate_account(
+        self,
+        student_id: str,
+        rule_name: str,
+        explanation: str,
+    ) -> bool:
+        """Disable an enabled account and audit the simulated action atomically."""
+        now = _utc_now()
+        with self._connection() as connection:
+            row = connection.execute(
+                "SELECT enabled FROM moodle_accounts WHERE student_id = ?",
+                (student_id,),
+            ).fetchone()
+            if row is None or not row["enabled"]:
+                return False
+            connection.execute(
+                "UPDATE moodle_accounts SET enabled = 0, updated_at = ? WHERE student_id = ?",
+                (now, student_id),
+            )
+            self._insert_audit(
+                connection,
+                student_id,
+                "account_deactivated",
+                {
+                    "actor": "system",
+                    "explanation": explanation,
+                    "mode": "simulation",
+                    "rule": rule_name,
+                },
+                now,
+            )
+            return True
+
     def add_audit_event(
         self,
         event_type: str,

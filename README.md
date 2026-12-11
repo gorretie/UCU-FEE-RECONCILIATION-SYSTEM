@@ -1,15 +1,15 @@
 # UCU Tuition Reconciliation and Learning Access Monitoring
 
-A Python OOP prototype that reconciles assessed tuition and confirmed tuition payments with Moodle account snapshots. It identifies students who meet the configured university tuition milestones and simulates access activation when their tuition is sufficient.
+A Python OOP prototype that reconciles assessed tuition and confirmed tuition payments with Moodle account snapshots. It identifies students who meet the configured university tuition milestones and simulates access changes against those rules.
 
-> **Scope and policy boundary:** This project intentionally handles tuition only. Other fees, accommodation, and late penalties are outside this prototype and do not affect tuition balances or eligibility. University deadlines and tuition thresholds are not modified. Records are fictional; the app does not connect to Alpha or Moodle or make real account changes.
+> **Scope and policy boundary:** This project intentionally handles tuition only. Other fees, accommodation, and late penalties are outside this prototype and do not affect tuition balances or eligibility. University deadlines and tuition thresholds are not modified. Records are fictional; the app does not connect to Alpha or Moodle or make real account changes. Simulated account state changes are stored only in local SQLite.
 
 ## Features
 
 - Tuition-only reconciliation and cumulative checks against the supplied 2026 cutoff dates.
 - Confirmed tuition payments count; pending and rejected payments do not. Payments dated after the selected evaluation date are excluded.
 - Late tuition payments can satisfy milestones that remain in force after their cutoffs.
-- A disabled Moodle account is activated in simulation only after an explicit user action and eligibility check; each activation is written to the SQLite audit log. Accounts are never automatically disabled.
+- An eligible disabled Moodle account is activated in simulation only after an explicit user action. On the current evaluation date, an active account is automatically disabled in simulation when the rule engine confirms its tuition requirement is unmet. Missing/invalid assessments remain for manual review and do not trigger account changes. Every simulated activation or deactivation is written to the SQLite audit log.
 - Student and reconciliation tables show tuition due, paid, balance, and credit in UGX.
 - Missing tuition assessments, unmapped accounts, unmatched IDs, and dates before the first cutoff are flagged for review.
 - Interactive Streamlit dashboard with linked outcome/scatter selections, prioritized cases, rule sensitivity, data-quality scorecards, and CSV/Excel/PDF exports.
@@ -43,9 +43,9 @@ $env:UCU_DATABASE_PATH = "C:\data\ucufeereconciliation.sqlite3"
 python -m streamlit run app.py
 ```
 
-The demo data includes **Frank Ouma (`UCU-2026-006`)** with fully paid tuition and a disabled Moodle account, demonstrating the eligible-but-disabled action queue. It also includes eight clearly labeled `UCU-TEST-*` cases with 0%, 20%, 45%, 50%, 75%, 90%, and 100% tuition coverage, split payments, and a pending payment. Existing databases are not overwritten by demo seeding; use **Manage records → Add synthetic payment test cases** to add these cases to an existing database. The button is safe to repeat and does not change existing records. Legacy non-tuition database rows are retained but ignored by tuition calculations.
+The demo data includes **Frank Ouma (`UCU-2026-006`)** with fully paid tuition and a disabled Moodle account, demonstrating the eligible-but-disabled action queue. **Irene Nakato (`UCU-2026-009`)** is seeded with 20% tuition paid and an enabled account to demonstrate that current-date reconciliation automatically simulates deactivation when the applicable tuition rule is unmet. It also includes eight clearly labeled `UCU-TEST-*` cases with 0%, 20%, 45%, 50%, 75%, 90%, and 100% tuition coverage, split payments, and a pending payment. Existing databases are not overwritten by demo seeding; use **Manage records → Add synthetic payment test cases** to add these cases to an existing database. The button is safe to repeat and does not change existing records. Legacy non-tuition database rows are retained but ignored by tuition calculations.
 
-To try a payment scenario, open **Manage records → Tuition payments**, choose a `UCU-TEST-*` student, record a new payment with a unique reference, and keep the status `confirmed` for it to count. Change the evaluation date in the sidebar to compare the configured milestones. Eligible disabled accounts appear in the **Priority action queue**; use **Simulate activation** to record a simulated change and audit event.
+To try a payment scenario, open **Manage records → Tuition payments**, choose a `UCU-TEST-*` student, record a new payment with a unique reference, and keep the status `confirmed` for it to count. Change the evaluation date in the sidebar to compare the configured milestones; only today's evaluation date can change stored account state. Eligible disabled accounts appear in the **Priority action queue**; use **Simulate activation** to record a simulated change and audit event.
 
 ## Unit tests
 

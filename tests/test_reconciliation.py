@@ -171,7 +171,7 @@ class ReconciliationTests(unittest.TestCase):
         self.assertTrue(case["eligible"])
         self.assertEqual(case["case_status"], "Activated automatically")
 
-    def test_unpaid_tuition_does_not_activate_and_active_access_is_not_revoked(self) -> None:
+    def test_unpaid_tuition_does_not_activate_and_active_access_is_deactivated(self) -> None:
         self.add_tuition_student("S-5", tuition_paid=500)
         case = self.service.reconcile(date(2026, 11, 7)).iloc[0]
         self.assertFalse(case["eligible"])
@@ -180,7 +180,50 @@ class ReconciliationTests(unittest.TestCase):
 
         self.repository.upsert_account(MoodleAccount("S-5", "s-5", True))
         case = self.service.reconcile(date(2026, 11, 7)).iloc[0]
-        self.assertEqual(case["case_status"], "Access active")
+        self.assertTrue(case["deactivated_now"])
+        self.assertEqual(case["case_status"], "Disabled automatically")
+        self.assertFalse(self.repository.list_accounts()[0].enabled)
+        event = self.repository.list_audit_events()[0]
+        self.assertEqual(event["event_type"], "account_deactivated")
+        self.assertEqual(event["details"]["mode"], "simulation")
+        repeated_case = self.service.reconcile(date(2026, 11, 7)).iloc[0]
+        self.assertFalse(repeated_case["deactivated_now"])
+        self.assertEqual(len(self.repository.list_audit_events()), 1)
+
+    def test_irene_demo_account_is_deactivated_below_current_tuition_rule(self) -> None:
+        load_demo_data(self.repository)
+
+        cases = self.service.reconcile(date(2026, 12, 11), auto_activate=False)
+        irene = cases.loc[cases["student_id"] == "UCU-2026-009"].iloc[0]
+
+        self.assertEqual(irene["tuition_paid_percent"], 20)
+        self.assertFalse(irene["eligible"])
+        self.assertTrue(irene["deactivated_now"])
+        self.assertFalse(irene["access_enabled"])
+        self.assertEqual(irene["case_status"], "Disabled automatically")
+
+    def test_manual_review_does_not_change_an_active_account(self) -> None:
+        self.repository.upsert_student(Student("S-8", "Missing Assessment"))
+        self.repository.upsert_account(MoodleAccount("S-8", "s-8", True))
+
+        case = self.service.reconcile(date(2026, 11, 7), auto_activate=False).iloc[0]
+
+        self.assertIsNone(case["eligible"])
+        self.assertEqual(case["case_status"], "Manual review")
+        self.assertTrue(self.repository.list_accounts()[0].enabled)
+        self.assertEqual(self.repository.list_audit_events(), [])
+
+    def test_reconciliation_can_skip_deactivation_for_what_if_dates(self) -> None:
+        self.add_tuition_student("S-9", tuition_paid=500, enabled=True)
+
+        case = self.service.reconcile(
+            date(2026, 11, 7),
+            auto_activate=False,
+            auto_deactivate=False,
+        ).iloc[0]
+
+        self.assertFalse(case["eligible"])
+        self.assertEqual(case["case_status"], "Access active - tuition below rule")
         self.assertTrue(self.repository.list_accounts()[0].enabled)
 
     def test_missing_account_is_reported_without_claiming_activation(self) -> None:
