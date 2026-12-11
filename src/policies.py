@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from .domain import Student
+from .settings import DEFAULT_MILESTONE_SCHEDULE, MilestoneConfig
 
 
 @dataclass(frozen=True)
@@ -119,14 +120,17 @@ class EligibilityRuleSet:
         return self._rules
 
 
-def ucu_2026_rules() -> EligibilityRuleSet:
-    """Build tuition-only thresholds using the dates in the supplied schedule."""
+def ucu_2026_rules(
+    schedule: tuple[MilestoneConfig, ...] = DEFAULT_MILESTONE_SCHEDULE,
+) -> EligibilityRuleSet:
+    """Build tuition-only thresholds from the centrally configured schedule."""
     return EligibilityRuleSet(
-        (
-            TuitionMilestoneRule("Prompt payment", date(2026, 8, 14), 0.45),
-            TuitionMilestoneRule("Registration", date(2026, 9, 11), 0.45),
-            TuitionMilestoneRule("Midterm", date(2026, 10, 9), 0.75),
-            TuitionMilestoneRule("Full tuition", date(2026, 10, 23), 1.0),
-            TuitionMilestoneRule("Late period - full tuition", date(2026, 10, 24), 1.0),
+        tuple(
+            TuitionMilestoneRule(
+                milestone.name,
+                milestone.effective_date,
+                milestone.required_fraction,
+            )
+            for milestone in schedule
         )
     )

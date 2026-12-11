@@ -9,10 +9,11 @@ A Python OOP prototype that reconciles assessed tuition and confirmed tuition pa
 - Tuition-only reconciliation and cumulative checks against the supplied 2026 cutoff dates.
 - Confirmed tuition payments count; pending and rejected payments do not. Payments dated after the selected evaluation date are excluded.
 - Late tuition payments can satisfy milestones that remain in force after their cutoffs.
-- A disabled Moodle account is activated in simulation only after eligibility is verified; each activation is written to the SQLite audit log.
+- A disabled Moodle account is activated in simulation only after an explicit user action and eligibility check; each activation is written to the SQLite audit log. Accounts are never automatically disabled.
 - Student and reconciliation tables show tuition due, paid, balance, and credit in UGX.
 - Missing tuition assessments, unmapped accounts, unmatched IDs, and dates before the first cutoff are flagged for review.
-- Streamlit dashboard, record management, atomic CSV imports, exports, analytics, unit tests, GitHub Actions workflow, and Jupyter analysis notebook.
+- Interactive Streamlit dashboard with linked outcome/scatter selections, prioritized cases, rule sensitivity, data-quality scorecards, and CSV/Excel/PDF exports.
+- Record management, atomic CSV imports, filtered audit history, analytics, unit tests, GitHub Actions workflow, and Jupyter analysis notebook.
 
 ## Tuition milestones
 
@@ -42,9 +43,9 @@ $env:UCU_DATABASE_PATH = "C:\data\ucufeereconciliation.sqlite3"
 python -m streamlit run app.py
 ```
 
-The demo data includes **Frank Ouma (`UCU-2026-006`)** with fully paid tuition and a disabled Moodle account, demonstrating tuition reconciliation and simulated activation. It also includes eight clearly labeled `UCU-TEST-*` cases with 0%, 20%, 45%, 50%, 75%, 90%, and 100% tuition coverage, split payments, and a pending payment. Existing databases are not overwritten by demo seeding; use **Manage records → Add synthetic payment test cases** to add these cases to an existing database. The button is safe to repeat and does not change existing records. Legacy non-tuition database rows are retained but ignored by tuition calculations.
+The demo data includes **Frank Ouma (`UCU-2026-006`)** with fully paid tuition and a disabled Moodle account, demonstrating the eligible-but-disabled action queue. It also includes eight clearly labeled `UCU-TEST-*` cases with 0%, 20%, 45%, 50%, 75%, 90%, and 100% tuition coverage, split payments, and a pending payment. Existing databases are not overwritten by demo seeding; use **Manage records → Add synthetic payment test cases** to add these cases to an existing database. The button is safe to repeat and does not change existing records. Legacy non-tuition database rows are retained but ignored by tuition calculations.
 
-To try a payment scenario, open **Manage records → Tuition payments**, choose a `UCU-TEST-*` student, record a new payment with a unique reference, and keep the status `confirmed` for it to count. Change the evaluation date in the sidebar to compare the 45%, 75%, and full-tuition milestones. At the final cutoff, an eligible disabled test account is activated automatically after reconciliation.
+To try a payment scenario, open **Manage records → Tuition payments**, choose a `UCU-TEST-*` student, record a new payment with a unique reference, and keep the status `confirmed` for it to count. Change the evaluation date in the sidebar to compare the configured milestones. Eligible disabled accounts appear in the **Priority action queue**; use **Simulate activation** to record a simulated change and audit event.
 
 ## Unit tests
 
@@ -100,6 +101,8 @@ app.py (Streamlit UI)
   ├── src/storage.py       SQLite repository, transactional imports, audit log
   ├── src/service.py       Tuition reconciliation, data quality, activation simulation
   ├── src/analytics.py     Pandas/NumPy summaries and turnaround metrics
+  ├── src/dashboard_logic.py Shared filter, queue, scorecard, and timeline transforms
+  ├── src/settings.py      Central tuition thresholds, status colors, and coverage bands
   └── src/sample_data.py   Fictional tuition-only scenarios
 
 tests/                     unittest suite
@@ -107,7 +110,7 @@ tests/                     unittest suite
 fee_reconciliation_analysis.ipynb  Reproducible analysis
 ```
 
-The design uses immutable domain objects to enforce record invariants; an abstract `EligibilityRule` with polymorphic tuition milestone implementations; and separate repository, reconciliation service, analytics, and interface components.
+The design uses immutable domain objects to enforce record invariants; an abstract `EligibilityRule` with polymorphic tuition milestone implementations; and separate repository, reconciliation service, analytics, dashboard transformation, and interface components. The milestone schedule, status palette, and payment coverage bands are centralized in `src/settings.py`. Rule scenarios use the same eligibility engine and do not write to the database.
 
 ## Limitations
 
